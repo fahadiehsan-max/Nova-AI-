@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 240">
+  <defs>
+    <linearGradient id="nova" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c084fc"/>
+      <stop offset="50%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <filter id="glow">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <path d="M90 165 Q300 205 505 150"
+        fill="none" stroke="url(#nova)" stroke-width="3"
+        stroke-linecap="round" opacity=".7"/>
+
+  <text x="300" y="145"
+        text-anchor="middle"
+        font-family="Segoe Script, Brush Script MT, cursive"
+        font-size="132"
+        font-style="italic"
+        font-weight="bold"
+        letter-spacing="-5"
+        fill="url(#nova)"
+        filter="url(#glow)">Nova</text>
+
+  <path d="M485 48 L493 65 L511 72 L493 79 L485 96 L477 79 L459 72 L477 65 Z"
+        fill="#38bdf8"/>
+
+  <text x="300" y="210"
+        text-anchor="middle"
+        font-family="Arial, sans-serif"
+        font-size="20"
+        letter-spacing="7"
+        fill="#c4b5fd">ARTIFICIAL INTELLIGENCE</text>
+</svg>

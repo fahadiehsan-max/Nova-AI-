@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#212121">
+<title>Nova AI</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark}
+body{margin:0;background:#212121;color:#ececec;font-family:Arial,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer;border:0;color:inherit}
+#sidebar{position:fixed;inset:0 auto 0 0;width:270px;background:#171717;padding:18px;display:flex;flex-direction:column;z-index:5;transition:.25s}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:25px}
+.brand img{width:42px;height:42px;object-fit:contain}
+.brand strong{font-size:21px;letter-spacing:1px}
+#newChat{background:#272727;border:1px solid #444;border-radius:12px;padding:13px;text-align:left}
+#newChat:hover,.historyItem:hover{background:#333}
+.sideTitle{font-size:12px;color:#999;margin:25px 5px 10px}
+#chatList{overflow:auto;display:flex;flex-direction:column;gap:5px}
+.historyItem{padding:11px;border-radius:9px;text-align:left;background:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.historyItem.active{background:#353535}
+#logout{margin-top:auto;background:#292929;padding:12px;border-radius:10px}
+#main{margin-left:270px;min-height:100vh;display:flex;flex-direction:column}
+header{height:65px;display:flex;align-items:center;padding:0 22px;border-bottom:1px solid #ffffff12;gap:15px}
+#menu{background:transparent;font-size:24px}
+#status{font-size:13px;color:#aaa}
+#messages{width:min(850px,100%);margin:auto;flex:1;padding:25px 22px;overflow:auto}
+.welcome{text-align:center;margin:17vh auto 0}
+.welcome h1{font-size:34px;margin-bottom:10px}
+.welcome p{color:#aaa}
+.msg{padding:15px 18px;margin:18px 0;border-radius:18px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere}
+.user{background:#303030;margin-left:auto;max-width:85%;width:fit-content}
+.assistant{background:transparent;max-width:100%}
+.composerWrap{position:sticky;bottom:0;padding:15px 20px 25px;background:linear-gradient(transparent,#212121 25%)}
+#chatForm{width:min(850px,100%);margin:auto;background:#303030;border:1px solid #555;border-radius:24px;padding:9px;display:flex;align-items:center;gap:8px}
+#prompt{flex:1;min-width:0;background:transparent;border:0;outline:none;color:white;padding:12px;font-size:15px}
+.tool{background:transparent;color:#ddd;padding:10px;border-radius:50%;font-size:18px}
+.tool:hover{background:#444}
+#send{background:#fff;color:#111;border-radius:50%;width:42px;height:42px;font-weight:bold}
+#login{margin:20px auto;background:#fff;color:#111;padding:13px 22px;border-radius:12px}
+#loginArea{text-align:center;margin-top:25vh}
+#loginArea img{width:100px}
+#loginArea h2{font-size:28px}
+#statusLogin{color:#aaa}
+#overlay{display:none}
+@media(max-width:700px){
+#sidebar{transform:translateX(-100%)}
+#sidebar.open{transform:translateX(0)}
+#main{margin-left:0}
+#overlay.show{display:block;position:fixed;inset:0;background:#0009;z-index:4}
+header{padding:0 14px}
+#messages{padding:15px}
+.composerWrap{padding:10px 10px 18px}
+.welcome{margin-top:20vh}
+.welcome h1{font-size:27px}
+}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<aside id="sidebar">
+<div class="brand">
+<img src="/nova-logo.svg" alt="Nova">
+<strong>Nova AI</strong>
+</div>
+<button id="newChat">＋ New chat</button>
+<div class="sideTitle">YOUR CONVERSATIONS</div>
+<div id="chatList"></div>
+<button id="logout">Sign out</button>
+</aside>
+<div id="overlay"></div>
+<div id="main">
+<header>
+<button id="menu" aria-label="Open sidebar">☰</button>
+<strong>Nova AI</strong>
+<span id="status">Your personal AI assistant</span>
+</header>
+<section id="loginArea">
+<img src="/nova-logo.svg" alt="Nova AI">
+<h2>Welcome to Nova AI</h2>
+<p id="statusLogin">Your personal AI assistant</p>
+<button id="login">Continue with Google</button>
+</section>
+<div id="app" hidden>
+<div id="messages">
+<div class="welcome">
+<h1>How can I help you today?</h1>
+<p>Ask anything. Learn, create and explore with Nova AI.</p>
+</div>
+</div>
+<div class="composerWrap">
+<form id="chatForm">
+<button type="button" class="tool" id="imageButton" title="Upload image">＋</button>
+<input type="file" id="imageInput" accept="image/*" hidden>
+<input id="prompt" placeholder="Message Nova AI..." autocomplete="off" required>
+<button type="button" class="tool" id="voiceButton" title="Voice input">🎙</button>
+<button id="send" type="submit">↑</button>
+</form>
+</div>
+</div>
+</div>
+<script type="module">
+import{createClient}from'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const supabase=createClient('https://gexjjzawflxvfykidalm.supabase.co','sb_publishable_HmhYk6TkJZmNd38r5yYQCg_XSJRrW6l');
+const $=id=>document.getElementById(id);
+const messages=$('messages'),status=$('status'),app=$('app'),loginArea=$('loginArea');
+let currentUser=null,conversationId=null,conversations=[],selectedImage=null;
+
+function addMessage(role,text){
+const div=document.createElement('div');
+div.className='msg '+(role==='user'?'user':'assistant');
+div.textContent=(role==='user'?'You\n':'Nova AI\n')+text;
+messages.appendChild(div);messages.scrollTop=messages.scrollHeight;
+}
+async function saveMessage(role,message){
+const{error}=await supabase.from('chat_history').insert({user_id:currentUser.id,conversation_id:conversationId,role,message});
+if(error)throw error;
+}
+async function loadConversationList(){
+const{data,error}=await supabase.from('chat_history').select('conversation_id,role,message,created_at').eq('user_id',currentUser.id).order('created_at',{ascending:true}).limit(500);
+if(error){status.textContent='History error';return}
+const grouped=new Map();
+for(const item of data){
+if(!grouped.has(item.conversation_id))grouped.set(item.conversation_id,{id:item.conversation_id,title:item.role==='user'?item.message:'New conversation',date:item.created_at});
+grouped.get(item.conversation_id).date=item.created_at;
+}
+conversations=[...grouped.values()].sort((a,b)=>new Date(b.date)-new Date(a.date));
+renderList();
+}
+function renderList(){
+$('chatList').innerHTML='';
+for(const chat of conversations){
+const b=document.createElement('button');b.className='historyItem'+(chat.id===conversationId?' active':'');b.textContent=chat.title.slice(0,45);b.onclick=()=>openConversation(chat.id);$('chatList').appendChild(b);
+}
+}
+async function openConversation(id){
+conversationId=id;messages.innerHTML='';renderList();status.textContent='Loading...';
+const{data,error}=await supabase.from('chat_history').select('role,message').eq('user_id',currentUser.id).eq('conversation_id',id).order('created_at',{ascending:true});
+if(error){status.textContent='Could not load history';return}
+data.forEach(x=>addMessage(x.role,x.message));status.textContent='Ready';closeSidebar();
+}
+function newChat(){
+conversationId=crypto.randomUUID();messages.innerHTML='<div class="welcome"><h1>How can I help you today?</h1><p>Ask anything. Learn, create and explore with Nova AI.</p></div>';renderList();status.textContent='New conversation';$('prompt').focus();closeSidebar();
+}
+function closeSidebar(){$('sidebar').classList.remove('open');$('overlay').classList.remove('show')}
+async function updateAuth(){
+const{data:{session}}=await supabase.auth.getSession();currentUser=session?.user||null;
+loginArea.hidden=!!currentUser;app.hidden=!currentUser;
+if(currentUser){status.textContent='Signed in';await loadConversationList();if(conversations.length)await openConversation(conversations[0].id);else newChat()}
+else{messages.innerHTML='';$('chatList').innerHTML='';conversationId=null;conversations=[];status.textContent='Please sign in'}
+}
+$('login').onclick=async()=>{const{error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin}});if(error)alert(error.message)};
+$('logout').onclick=async()=>{await supabase.auth.signOut();await updateAuth()};
+$('newChat').onclick=newChat;
+$('menu').onclick=()=>{$('sidebar').classList.toggle('open');$('overlay').classList.toggle('show')};
+$('overlay').onclick=closeSidebar;
+$('imageButton').onclick=()=>$('imageInput').click();
+$('imageInput').onchange=e=>{selectedImage=e.target.files[0]||null;$('prompt').placeholder=selectedImage?'Image selected — add a question...':'Message Nova AI...'};
+$('voiceButton').onclick=()=>{
+const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!Speech){alert('Voice input is not supported in this browser.');return}
+const recognition=new Speech();recognition.lang='en-US';recognition.onresult=e=>{$('prompt').value=e.results[0][0].transcript};recognition.start();
+};
+$('chatForm').onsubmit=async e=>{
+e.preventDefault();if(!currentUser||!conversationId)return;
+const question=$('prompt').value.trim();if(!question&&!selectedImage)return;
+if(selectedImage){alert('Image understanding will be enabled in the next backend upgrade.');return}
+$('prompt').value='';addMessage('user',question);$('send').disabled=true;status.textContent='Nova AI is thinking...';
+try{
+await saveMessage('user',question);await loadConversationList();
+const{data:{session}}=await supabase.auth.getSession();if(!session?.access_token)throw Error('Please sign in again');
+const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({message:question})});
+const result=await response.json();if(!response.ok)throw Error(result.error||'Chat request failed');
+const answer=result.reply||result.text||result.response;if(!answer)throw Error('No answer received');
+addMessage('assistant',answer);await saveMessage('assistant',answer);await loadConversationList();status.textContent='Ready';
+}catch(error){addMessage('assistant','Error: '+error.message);status.textContent='Something went wrong'}
+finally{$('send').disabled=false;$('prompt').focus()}
+};
+supabase.auth.onAuthStateChange(()=>setTimeout(updateAuth,0));
+await updateAuth();
+</script>
+</body>
+</html>
