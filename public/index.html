@@ -112,8 +112,29 @@ let currentUser=null,conversationId=null,conversations=[],selectedImage=null;
 function addMessage(role,text){
 const div=document.createElement('div');
 div.className='msg '+(role==='user'?'user':'assistant');
-div.textContent=(role==='user'?'You\n':'Nova AI\n')+text;
-messages.appendChild(div);messages.scrollTop=messages.scrollHeight;
+
+const heading=document.createElement('div');
+heading.textContent=role==='user'?'You':'Nova AI';
+div.appendChild(heading);
+
+const match=role==='assistant'&&text.match(/\n?\[\[NOVA_FILE:([^|]+)\|(\/api\/download\/[a-f0-9-]{36})\]\]$/i);
+
+const body=document.createElement('div');
+body.textContent=match?text.slice(0,match.index).trim():text;
+div.appendChild(body);
+
+if(match){
+const link=document.createElement('a');
+link.href=match[2];
+link.textContent='Download '+match[1];
+link.style.display='inline-block';
+link.style.marginTop='10px';
+link.style.textDecoration='underline';
+div.appendChild(link);
+}
+
+messages.appendChild(div);
+messages.scrollTop=messages.scrollHeight;
 }
 async function saveMessage(role,message){
 const{error}=await supabase.from('chat_history').insert({user_id:currentUser.id,conversation_id:conversationId,role,message});
@@ -172,10 +193,15 @@ $('prompt').value='';addMessage('user',question);$('send').disabled=true;status.
 try{
 await saveMessage('user',question);await loadConversationList();
 const{data:{session}}=await supabase.auth.getSession();if(!session?.access_token)throw Error('Please sign in again');
-const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify({message:question})});
+const fileType=/\b(pdf)\b/i.test(question)?'pdf':/\b(word|docx)\b/i.test(question)?'word':/\b(powerpoint|pptx|ppt)\b/i.test(question)?'ppt':/\b(excel|xlsx|spreadsheet)\b/i.test(question)?'excel':null;
+const wantsFile=fileType&&/\b(create|make|generate|prepare|export|bana|banao|banado|tayyar)\b/i.test(question);
+const endpoint=wantsFile?'/api/create-file':'/api/chat';
+const payload=wantsFile?{message:question,type:fileType}:{message:question};
+const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(payload)});
 const result=await response.json();if(!response.ok)throw Error(result.error||'Chat request failed');
 const answer=result.reply||result.text||result.response;if(!answer)throw Error('No answer received');
-addMessage('assistant',answer);await saveMessage('assistant',answer);await loadConversationList();status.textContent='Ready';
+const savedAnswer=result.file?answer+'\n[[NOVA_FILE:'+result.file.name+'|'+result.file.url+']]':answer;
+addMessage('assistant',savedAnswer);await saveMessage('assistant',savedAnswer);await loadConversationList();status.textContent='Ready';
 }catch(error){addMessage('assistant','Error: '+error.message);status.textContent='Something went wrong'}
 finally{$('send').disabled=false;$('prompt').focus()}
 };

@@ -20,6 +20,13 @@ const supabase = createClient(
   }
 );
 
+
+const fileRoutes = require('./file-routes.cjs');
+app.use('/api', (req, res, next) => {
+  req.supabase = supabase;
+  next();
+}, fileRoutes);
+
 app.get('/api/status', (req, res) => {
   res.json({
     app: 'Nova AI',
